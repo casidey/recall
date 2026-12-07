@@ -1,0 +1,308 @@
+@implements IAsyncDisposable
+@inject RecallState State
+@inject ToastService Toasts
+@inject IJSRuntime JS
+
+@{
+    var p = Problem;
+    var before = initial ?? Problem; // header and intervals describe the problem as it was when the card opened
+    var hints = p.Hints.Where(h => !string.IsNullOrWhiteSpace(h)).ToList();
+    var cap = Scheduler.MaxAllowedRating(revealed);
+    var preview = Scheduler.PreviewIntervals(ScheduleState.Of(before));
+    var history = State.Reviews.Where(r => r.ProblemId == p.Id).OrderByDescending(r => r.ReviewedAt).ToList();
+    var today = State.Today;
+}
+
+<div class="flex flex-wrap items-start gap-[22px]">
+    <div class="flex min-w-0 flex-[3_1_560px] flex-col gap-[18px]">
+        <section class="rounded-2xl border border-zinc-200 bg-white px-6 py-[22px]">
+            <div class="mb-2.5 flex flex-wrap items-center gap-2">
+                <DifficultyBadge Difficulty="p.Difficulty" />
+                @if (before.DueOn < today) { <span class="rounded-md bg-orange-50 px-2 text-xs font-semibold leading-5 text-orange-700">@RelativeDue(before.DueOn, today)</span> }
+                @foreach (var t in p.Structures.Concat(p.Techniques)) { <TagChip Text="@t" /> }
+            </div>
+            <div class="flex flex-wrap items-start justify-between gap-4">
+                <h1 class="text-[28px] font-bold leading-tight tracking-tight">@(p.Number is int n ? $"{n} · " : "")@p.Title</h1>
+                <div class="text-right">
+                    <div class="font-mono text-[28px] font-medium leading-none tracking-tight" aria-label="Time on this review">@Clock(Seconds)</div>
+                    @if (p.FirstSolveSeconds is int firstSolve) { <div class="mt-1 text-xs text-zinc-600">first solve @Duration(firstSolve)</div> }
+                </div>
+            </div>
+            <div class="mt-2 flex flex-wrap gap-4 text-[13px] text-zinc-600">
+                @if (before.LastRating is int last)
+                {
+                    <span>Last time: @RatingLabel(last)@(before.LastHintsUsed is > 0 ? $", {Plural(before.LastHintsUsed.Value, "hint")}" : "")</span>
+                }
+                @if (!string.IsNullOrEmpty(p.Url))
+                {
+                    <a href="@p.Url" target="_blank" rel="noreferrer" class="inline-flex items-center gap-1 font-medium text-accent">Open on LeetCode <span class="material-symbols-outlined text-[15px]">open_in_new</span></a>
+                }
+            </div>
+        </section>
+
+        <section class="rounded-2xl border border-zinc-200 bg-white px-6 py-5">
+            <Step Number="1"><label for="approach">Write your approach before opening any hint</label></Step>
+            <textarea id="approach" @bind="approach" @bind:event="oninput" disabled="@(outcome is not null)"
+                      placeholder="What's the pattern? What's the state / invariant? Rough complexity?"
+                      class="mt-2.5 h-[120px] w-full resize-y rounded-[10px] border border-zinc-300 bg-zinc-50 px-3.5 py-3 font-mono text-[13px] leading-relaxed outline-none focus:border-accent disabled:text-zinc-600"></textarea>
+            <div class="mt-1.5 text-xs text-zinc-600">Saved with this review so you can compare it with your notes.</div>
+        </section>
+
+        <section class="rounded-2xl border border-zinc-200 bg-white px-6 py-5">
+            <div class="mb-3 flex flex-wrap items-center justify-between gap-2.5">
+                <Step Number="2">Hints — open only what you need</Step>
+                @if (hints.Count > 0)
+                {
+                    <span class="text-[13px] text-zinc-600">Hints used: @revealed of @hints.Count · <kbd class="rounded border border-zinc-200 bg-white px-1.5 font-mono text-[11px] text-zinc-600">H</kbd></span>
+                }
+            </div>
+            @if (hints.Count == 0)
+            {
+                <div class="rounded-xl border border-dashed border-zinc-300 px-4 py-3 text-sm text-zinc-600">
+                    No hints written for this problem yet. <a href="@($"problems/{p.Id}")" class="font-medium text-accent">Add hints</a>
+                    after this review so future you gets a nudge instead of the answer.
+                </div>
+            }
+            else
+            {
+                <div class="flex flex-col gap-2">
+                    @for (var i = 0; i < hints.Count; i++)
+                    {
+                        var label = $"HINT {i + 1} · {HintLabels[Math.Min(i, 2)].ToUpperInvariant()}";
+                        if (i < revealed)
+                        {
+                            <div class="rounded-xl border border-accent bg-accent-soft px-3.5 py-3">
+                                <div class="text-xs font-semibold tracking-wide text-accent">@label</div>
+                                <div class="mt-0.5 whitespace-pre-wrap text-sm @(i == 2 ? "font-mono text-[13px]" : "")">@hints[i]</div>
+                            </div>
+                        }
+                        else if (i == revealed && outcome is null)
+                        {
+                            <button type="button" @onclick="RevealNext"
+                                    class="flex items-center justify-between gap-2.5 rounded-xl border border-dashed border-zinc-400 bg-white px-3.5 py-3 text-left text-sm hover:border-zinc-500">
+                                <span><span class="text-xs font-semibold tracking-wide text-zinc-600">@label</span><br />Reveal hint @(i + 1)</span>
+                                @if (i + 1 >= Scheduler.HintCapThreshold && revealed < Scheduler.HintCapThreshold)
+                                {
+                                    <span class="rounded-md bg-amber-50 px-2 py-0.5 text-xs text-amber-800">caps rating at Struggled</span>
+                                }
+                            </button>
+                        }
+                        else
+                        {
+                            <div class="flex items-center gap-2 rounded-xl border border-zinc-200 bg-zinc-50 px-3.5 py-3 text-sm text-zinc-600">
+                                <span class="material-symbols-outlined text-[15px]">lock</span>
+                                <span><b class="text-xs tracking-wide">@label</b> — @(outcome is not null ? "not opened" : $"opens after hint {i}")</span>
+                            </div>
+                        }
+                    }
+                </div>
+            }
+        </section>
+
+        <section class="rounded-2xl border border-zinc-200 bg-white px-6 py-5">
+            <div class="mb-3 flex flex-wrap items-center justify-between gap-2.5">
+                <Step Number="3">How well did you recall it?</Step>
+                <span class="text-[13px] text-zinc-600">Keys 1–4</span>
+            </div>
+            <div class="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                @foreach (var r in Scheduler.Ratings)
+                {
+                    var selected = outcome?.Review.Clicked == r;
+                    var blocked = r > cap;
+                    <button type="button" disabled="@(blocked || outcome is not null || busy)" aria-pressed="@selected" @onclick="() => Rate(r)"
+                            class="@(selected ? "border-accent bg-accent text-white" : blocked ? "border-zinc-200 bg-zinc-100 text-zinc-400" : "border-zinc-300 bg-white hover:border-zinc-500") @(outcome is not null && !selected ? "opacity-60" : "") rounded-xl border-[1.5px] px-2 py-3 text-center">
+                        <div class="font-mono text-[11px] opacity-80">@((int)r)</div>
+                        <div class="text-[15px] font-semibold">@r</div>
+                        <div class="text-xs">next in @(preview[r])d</div>
+                    </button>
+                }
+            </div>
+            @if (cap < Rating.Easy && outcome is null)
+            {
+                <div class="mt-2.5 rounded-lg bg-amber-50 px-3 py-2 text-[13px] text-amber-900">You opened @revealed hints, so today's best rating is Struggled.</div>
+            }
+            @if (outcome is not null)
+            {
+                <div class="mt-3 flex flex-wrap items-center justify-between gap-2.5 rounded-xl border border-green-200 bg-green-50 px-3.5 py-3">
+                    <div class="text-green-950">
+                        <b>Saved.</b> Next review @Day(outcome.After.DueOn) (in @Plural(Dates.DaysBetween(today, outcome.After.DueOn), "day")).
+                        @if (outcome.Reasons.Count > 0)
+                        {
+                            <div class="text-[13px] text-green-900">Counted as @outcome.Review.Effective because @string.Join(" and ", outcome.Reasons).</div>
+                        }
+                    </div>
+                    <div class="flex gap-2">
+                        <button type="button" class="inline-flex h-8 items-center rounded-lg border border-zinc-300 bg-white px-3 text-[13px] font-medium" @onclick="Undo">Undo</button>
+                        <button type="button" class="inline-flex h-8 items-center rounded-lg bg-accent px-3 text-[13px] font-semibold text-white" @onclick="OnNext">@(IsLast ? "Finish" : "Next problem →")</button>
+                    </div>
+                </div>
+            }
+        </section>
+    </div>
+
+    <aside class="flex min-w-0 flex-[2_1_340px] flex-col gap-[18px]">
+        <section class="rounded-2xl border border-zinc-200 bg-white px-5 py-[18px]">
+            <div class="mb-2.5 flex items-center justify-between">
+                <h2 class="text-[15px] font-semibold">Your notes</h2>
+                @if (outcome is not null)
+                {
+                    <a href="@($"problems/{p.Id}")" class="text-xs font-medium text-accent">Edit</a>
+                }
+                else
+                {
+                    <span class="flex items-center gap-1 text-xs text-zinc-600"><span class="material-symbols-outlined text-[14px]">lock</span> Unlocks after you rate</span>
+                }
+            </div>
+            @if (outcome is null)
+            {
+                <div aria-hidden="true" class="flex flex-col gap-2 py-1">
+                    @foreach (var w in new[] { 92, 78, 85, 60 }) { <span class="h-2.5 rounded bg-zinc-100" style="width:@(w)%"></span> }
+                </div>
+            }
+            else if (!string.IsNullOrWhiteSpace(p.Notes))
+            {
+                <div class="whitespace-pre-wrap text-sm text-zinc-800">@p.Notes</div>
+            }
+            else
+            {
+                <div class="text-sm text-zinc-600">No notes yet. <a href="@($"problems/{p.Id}")" class="font-medium text-accent">Write what tripped you up</a>.</div>
+            }
+            @if (outcome is not null && !string.IsNullOrWhiteSpace(approach))
+            {
+                <div class="mt-3 border-t border-zinc-100 pt-3">
+                    <div class="mb-1 text-xs font-semibold tracking-wide text-zinc-500">YOUR APPROACH TODAY</div>
+                    <div class="whitespace-pre-wrap font-mono text-xs text-zinc-700">@approach</div>
+                </div>
+            }
+        </section>
+
+        <section class="rounded-2xl border border-zinc-200 bg-white px-5 py-[18px]">
+            <h2 class="mb-3 text-[15px] font-semibold">History</h2>
+            @if (history.Count == 0) { <div class="text-sm text-zinc-600">No reviews yet.</div> }
+            @for (var i = 0; i < Math.Min(8, history.Count); i++)
+            {
+                var r = history[i];
+                var first = i == history.Count - 1;
+                <div class="flex gap-3 pb-3">
+                    <span class="@(first ? "bg-zinc-400" : r.Effective == Rating.Forgot ? "bg-orange-600" : r.Effective == Rating.Struggled ? "bg-amber-500" : "bg-accent") mt-[5px] size-2.5 shrink-0 rounded-full"></span>
+                    <div class="min-w-0 flex-1">
+                        <div class="flex justify-between gap-2">
+                            <span class="font-semibold">@(first ? $"First solve · {r.Effective}" : r.Effective.ToString())</span>
+                            <span class="text-xs text-zinc-600">@ShortDay(Dates.LocalDate(r.ReviewedAt, State.Zone))</span>
+                        </div>
+                        <div class="text-[13px] text-zinc-600">
+                            @Plural(r.HintsUsed, "hint")@(r.Seconds is int s ? $" · {Duration(s)}" : "")@(r.RawRating != r.RatingValue ? $" · clicked {r.Clicked}" : "")
+                        </div>
+                    </div>
+                </div>
+            }
+        </section>
+
+        <section class="rounded-2xl border border-zinc-200 bg-white px-5 py-[18px] text-[13px] text-zinc-700">
+            <h2 class="mb-2 text-[15px] font-semibold text-zinc-900">How scheduling works</h2>
+            Your rating sets the next interval. Opening 2+ hints caps it at Struggled, and taking over 1.5× your first-solve time lowers Solid or Easy by one step.
+        </section>
+    </aside>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public Problem Problem { get; set; } = default!;
+    [Parameter] public bool IsLast { get; set; }
+    [Parameter] public EventCallback<Rating> OnRated { get; set; }
+    [Parameter] public EventCallback OnUndo { get; set; }
+    [Parameter] public EventCallback OnNext { get; set; }
+
+    private Problem? initial;
+    private string approach = "";
+    private int revealed;
+    private ReviewOutcome? outcome;
+    private bool busy;
+
+    private readonly DateTime started = DateTime.UtcNow;
+    private int? frozenSeconds;
+    private int Seconds => frozenSeconds ?? (int)(DateTime.UtcNow - started).TotalSeconds;
+
+    private PeriodicTimer? ticker;
+    private DotNetObjectReference<RecallCard>? self;
+
+    protected override void OnInitialized()
+    {
+        initial = Problem.Clone();
+        _ = TickAsync();
+    }
+
+    private async Task TickAsync()
+    {
+        ticker = new PeriodicTimer(TimeSpan.FromSeconds(1));
+        try
+        {
+            while (await ticker.WaitForNextTickAsync())
+                if (frozenSeconds is null) await InvokeAsync(StateHasChanged);
+        }
+        catch (ObjectDisposedException) { }
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+        self = DotNetObjectReference.Create(this);
+        await JS.InvokeVoidAsync("recall.attachRecallKeys", self);
+    }
+
+    /// <summary>Keyboard: 1–4 rate, H opens the next hint, Enter goes on after rating.</summary>
+    [JSInvokable]
+    public async Task OnKey(string key)
+    {
+        if (outcome is null && key is "1" or "2" or "3" or "4") await Rate((Rating)int.Parse(key));
+        else if (outcome is null && key is "h" or "H") RevealNext();
+        else if (outcome is not null && key == "Enter") await OnNext.InvokeAsync();
+        StateHasChanged();
+    }
+
+    private void RevealNext()
+    {
+        var count = Problem.Hints.Count(h => !string.IsNullOrWhiteSpace(h));
+        if (revealed < count) revealed++;
+    }
+
+    private async Task Rate(Rating r)
+    {
+        if (outcome is not null || busy || r > Scheduler.MaxAllowedRating(revealed)) return;
+        busy = true;
+        frozenSeconds = Seconds;
+        try
+        {
+            outcome = await State.LogReviewAsync(Problem.Id, r, revealed, frozenSeconds, approach);
+            await OnRated.InvokeAsync(outcome.Review.Effective);
+        }
+        catch
+        {
+            frozenSeconds = null; // error toast already shown; let them try again
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+
+    private async Task Undo()
+    {
+        if (outcome is null) return;
+        try
+        {
+            await State.UndoReviewAsync(outcome);
+            outcome = null;
+            frozenSeconds = null;
+            await OnUndo.InvokeAsync();
+            Toasts.Show("Review undone");
+        }
+        catch { /* toast shown */ }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        ticker?.Dispose();
+        try { await JS.InvokeVoidAsync("recall.detachRecallKeys"); } catch (JSDisconnectedException) { }
+        self?.Dispose();
+    }
+}

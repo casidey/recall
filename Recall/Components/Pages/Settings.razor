@@ -1,0 +1,145 @@
+@page "/settings"
+@inherits RecallPage
+@inject IJSRuntime JS
+@inject AuthSession Auth
+
+<PageTitle>Recall — Settings</PageTitle>
+
+<PageHeader Title="Settings" />
+
+<div class="flex max-w-2xl flex-col gap-5">
+    <section class="rounded-2xl border border-zinc-200 bg-white px-6 py-5">
+        <h2 class="text-base font-semibold">LeetCode</h2>
+        <p class="mt-0.5 text-[13px] text-zinc-600">
+            Recall reads your public profile's recent accepted submissions (LeetCode shows the latest @LeetCodeClient.RecentLimit) and adds new solves to your inbox.
+            It never asks for your LeetCode password.
+        </p>
+        <label for="lcuser" class="mb-1.5 mt-4 block text-sm font-medium">Username</label>
+        <input id="lcuser" @bind="username" placeholder="your_leetcode_name" class="@InputClass" />
+    </section>
+
+    <section class="rounded-2xl border border-zinc-200 bg-white px-6 py-5">
+        <h2 class="text-base font-semibold">Reviews</h2>
+        <label for="cap" class="mb-1.5 mt-3 block text-sm font-medium">Daily cap</label>
+        <input id="cap" type="number" min="1" max="200" @bind="cap" class="@InputClass w-28" />
+        <p class="mt-2 text-xs text-zinc-600">After a missed week, extra reviews spread over the following days instead of piling up. Oldest and weakest come first.</p>
+    </section>
+
+    <div>
+        <button type="button" disabled="@saving" @onclick="Save" class="h-10 rounded-[10px] bg-accent px-4 text-sm font-semibold text-white hover:bg-accent-strong disabled:opacity-50">
+            @(saving ? "Saving…" : "Save settings")
+        </button>
+    </div>
+
+    <section class="rounded-2xl border border-zinc-200 bg-white px-6 py-5">
+        <h2 class="text-base font-semibold">Your data</h2>
+        <p class="mt-0.5 text-[13px] text-zinc-600">@Plural(State.Problems.Count, "problem") · @Plural(State.Reviews.Count, "review") · signed in as @Auth.Email</p>
+        <div class="mt-4 flex flex-wrap gap-2">
+            <button type="button" class="@ButtonClass" @onclick="Export">Export JSON backup</button>
+            <label class="@ButtonClass cursor-pointer">
+                Restore from backup…
+                <InputFile accept=".json,application/json" class="hidden" OnChange="Restore" />
+            </label>
+            @if (State.Problems.Count == 0)
+            {
+                <button type="button" class="@ButtonClass" disabled="@busy" @onclick="LoadSample">Load sample library</button>
+            }
+        </div>
+        @if (State.Problems.Count == 0)
+        {
+            <p class="mt-2 text-xs text-zinc-600">The sample library adds 32 real LeetCode problems with a made-up review history, so you can try every screen.</p>
+        }
+
+        <div class="mt-6 border-t border-zinc-100 pt-4">
+            @if (confirmClear)
+            {
+                <p class="text-sm text-rose-700">Delete all @Plural(State.Problems.Count, "problem") and their history? This can't be undone. Export a backup first if you might want it back.</p>
+                <div class="mt-2 flex gap-2">
+                    <button type="button" class="h-10 rounded-[10px] bg-rose-700 px-4 text-sm font-semibold text-white" disabled="@busy" @onclick="Clear">Yes, delete everything</button>
+                    <button type="button" class="@ButtonClass" @onclick="() => confirmClear = false">Keep my data</button>
+                </div>
+            }
+            else
+            {
+                <button type="button" class="h-10 rounded-[10px] border border-rose-200 bg-white px-4 text-sm font-medium text-rose-700 hover:bg-rose-50" @onclick="() => confirmClear = true">Delete all problems…</button>
+            }
+        </div>
+    </section>
+</div>
+
+@code {
+    private const string InputClass = "h-10 w-full rounded-[10px] border border-zinc-300 px-3 text-sm outline-none focus:border-accent";
+    private const string ButtonClass = "inline-flex h-10 items-center rounded-[10px] border border-zinc-300 bg-white px-4 text-sm font-medium hover:bg-zinc-50 disabled:opacity-50";
+
+    private string? username;
+    private int cap;
+    private bool saving;
+    private bool busy;
+    private bool confirmClear;
+
+    protected override void OnInitialized()
+    {
+        base.OnInitialized();
+        username = State.Profile.LeetCodeUsername;
+        cap = State.Profile.DailyCap;
+    }
+
+    private async Task Save()
+    {
+        saving = true;
+        try
+        {
+            await State.SaveSettingsAsync(username, cap);
+            username = State.Profile.LeetCodeUsername;
+            cap = State.Profile.DailyCap;
+            Toasts.Show("Settings saved");
+        }
+        catch { /* toast shown */ }
+        saving = false;
+    }
+
+    private async Task Export()
+        => await JS.InvokeVoidAsync("recall.download", $"recall-backup-{Today:yyyy-MM-dd}.json", State.ExportJson());
+
+    private async Task Restore(InputFileChangeEventArgs e)
+    {
+        busy = true;
+        try
+        {
+            using var reader = new StreamReader(e.File.OpenReadStream(maxAllowedSize: 20 * 1024 * 1024));
+            var count = await State.ImportJsonAsync(await reader.ReadToEndAsync());
+            Toasts.Show($"Backup restored: {Plural(count, "problem")}");
+        }
+        catch (Exception ex) when (ex is InvalidDataException or System.Text.Json.JsonException)
+        {
+            Toasts.Error("That file is not a Recall backup.");
+        }
+        catch { /* save errors already shown */ }
+        busy = false;
+    }
+
+    private async Task LoadSample()
+    {
+        busy = true;
+        try
+        {
+            await State.LoadSampleLibraryAsync();
+            Toasts.Show("Sample library added");
+        }
+        catch { /* toast shown */ }
+        busy = false;
+    }
+
+    private async Task Clear()
+    {
+        busy = true;
+        try
+        {
+            await State.ClearLibraryAsync();
+            confirmClear = false;
+            Toasts.Show("Library cleared");
+        }
+        catch { /* toast shown */ }
+        busy = false;
+    }
+}

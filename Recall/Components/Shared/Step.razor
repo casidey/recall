@@ -1,0 +1,9 @@
+<div class="flex items-center gap-2.5 text-[15px] font-semibold">
+    <span class="grid size-6 shrink-0 place-items-center rounded-full bg-accent-soft text-xs font-bold text-accent">@Number</span>
+    @ChildContent
+</div>
+
+@code {
+    [Parameter] public int Number { get; set; }
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+}

@@ -1,0 +1,302 @@
+@page "/log"
+@page "/problems/{Id:guid}"
+@inherits RecallPage
+
+<PageTitle>Recall — @(existing is null ? "Log a problem" : "Edit problem")</PageTitle>
+
+@if (Id is not null && existing is null)
+{
+    <section class="rounded-2xl border border-zinc-200 bg-white px-6 py-10 text-center">
+        <div class="font-semibold">Problem not found</div>
+        <a href="library" class="text-sm text-accent">Back to library</a>
+    </section>
+}
+else
+{
+    @* Saving only happens from the button, so Enter in a tag or URL box never submits the form early. *@
+    <form class="flex flex-col gap-5" onsubmit="return false;">
+        <PageHeader Title="@(existing is null ? "Log a problem" : "Edit problem")">
+            <Subtitle>
+                @if (existing is null)
+                {
+                    <span>Paste a LeetCode link to fill in the details, then add your notes and hints.</span>
+                }
+                else
+                {
+                    <span>Next review @Day(existing.DueOn) (@RelativeDue(existing.DueOn, Today)) · interval @(existing.IntervalDays)d · @Plural(existing.Lapses, "lapse")</span>
+                }
+            </Subtitle>
+            <Actions>
+                @if (existing is not null)
+                {
+                    @if (confirmDelete)
+                    {
+                        <span class="self-center text-sm text-rose-700">Delete it and its history?</span>
+                        <button type="button" class="h-10 rounded-[10px] bg-rose-700 px-4 text-sm font-semibold text-white" @onclick="Delete">Yes, delete</button>
+                        <button type="button" class="h-10 rounded-[10px] border border-zinc-300 bg-white px-4 text-sm" @onclick="() => confirmDelete = false">Keep</button>
+                    }
+                    else
+                    {
+                        <button type="button" class="h-10 rounded-[10px] border border-rose-200 bg-white px-4 text-sm font-medium text-rose-700 hover:bg-rose-50" @onclick="() => confirmDelete = true">Delete</button>
+                    }
+                }
+                <button type="button" class="h-10 rounded-[10px] border border-zinc-300 bg-white px-4 text-sm font-medium hover:bg-zinc-50" @onclick="Cancel">Cancel</button>
+                <button type="button" @onclick="Save" disabled="@(saving || string.IsNullOrWhiteSpace(draft.Title))" class="h-10 rounded-[10px] bg-accent px-4 text-sm font-semibold text-white hover:bg-accent-strong disabled:opacity-50">
+                    @(saving ? "Saving…" : existing is null ? "Add to library" : "Save changes")
+                </button>
+            </Actions>
+        </PageHeader>
+
+        <div class="flex flex-wrap items-start gap-5">
+            <div class="flex min-w-0 flex-[3_1_520px] flex-col gap-5">
+                <section class="rounded-2xl border border-zinc-200 bg-white px-6 py-5">
+                    <label for="lc" class="mb-1.5 block text-sm font-medium">LeetCode URL</label>
+                    <div class="flex gap-2">
+                        <input id="lc" @bind="lcInput" @bind:event="oninput" @onkeydown="OnUrlKey" placeholder="https://leetcode.com/problems/coin-change/" class="@InputClass" />
+                        <button type="button" disabled="@(importing || string.IsNullOrWhiteSpace(lcInput))" @onclick="Import"
+                                class="h-10 shrink-0 rounded-[10px] border border-zinc-300 bg-white px-4 text-sm font-medium hover:bg-zinc-50 disabled:opacity-50">
+                            @(importing ? "Importing…" : "Import")
+                        </button>
+                    </div>
+                    @if (importNote is not null) { <p class="mt-2 text-[13px] text-zinc-600">@importNote</p> }
+                    @if (Duplicate is { } dup)
+                    {
+                        <p class="mt-2 rounded-lg bg-amber-50 px-3 py-2 text-[13px] text-amber-900">
+                            This problem is already in your library. <a href="@($"recall/{dup.Id}")" class="font-medium underline">Review it instead</a>
+                        </p>
+                    }
+
+                    <div class="mt-4 grid grid-cols-[100px_1fr] gap-3">
+                        <div>
+                            <label for="num" class="mb-1.5 block text-sm font-medium">Number</label>
+                            <input id="num" inputmode="numeric" value="@draft.Number" @onchange="e => draft.Number = int.TryParse(e.Value?.ToString(), out var n) ? n : null" class="@InputClass" />
+                        </div>
+                        <div>
+                            <label for="title" class="mb-1.5 block text-sm font-medium">Title</label>
+                            <input id="title" required @bind="draft.Title" @bind:event="oninput" class="@InputClass" placeholder="Coin Change" />
+                        </div>
+                    </div>
+                    <div class="mt-4">
+                        <div class="mb-1.5 text-sm font-medium">Difficulty</div>
+                        <div role="group" aria-label="Difficulty" class="inline-flex rounded-lg bg-zinc-100 p-0.5">
+                            @foreach (var d in WeakSpots.Difficulties)
+                            {
+                                <button type="button" aria-pressed="@(draft.Difficulty == d)" @onclick="() => draft.Difficulty = d"
+                                        class="@(draft.Difficulty == d ? "bg-white font-semibold text-zinc-900 shadow-sm" : "text-zinc-600") rounded-md px-3 py-1 text-xs">@d</button>
+                            }
+                        </div>
+                    </div>
+                    <div class="mt-4 grid gap-4 sm:grid-cols-2">
+                        <TagInput Label="Techniques" Hint="How you solve it" @bind-Value="draft.Techniques" Suggestions="Tags.Techniques" />
+                        <TagInput Label="Structures" Hint="What the data is" @bind-Value="draft.Structures" Suggestions="Tags.Structures" />
+                    </div>
+                </section>
+
+                <section class="rounded-2xl border border-zinc-200 bg-white px-6 py-5">
+                    <h2 class="text-base font-semibold">Hints for future you</h2>
+                    <p class="mb-3 mt-0.5 text-[13px] text-zinc-600">Recall mode shows these one at a time. Each should give away a little more than the last.</p>
+                    <div class="flex flex-col gap-3">
+                        @for (var i = 0; i < 3; i++)
+                        {
+                            var k = i;
+                            <div>
+                                <label for="@($"hint{k}")" class="mb-1.5 block text-sm font-medium">Hint @(k + 1) · @HintLabels[k]</label>
+                                <textarea id="@($"hint{k}")" rows="@(k == 2 ? 4 : 2)" value="@hints[k]" @oninput="@(e => hints[k] = e.Value?.ToString() ?? string.Empty)"
+                                          placeholder="@HintPlaceholders[k]" class="@InputClass h-auto py-2 @(k == 2 ? "font-mono text-[13px]" : "")"></textarea>
+                            </div>
+                        }
+                    </div>
+                </section>
+            </div>
+
+            <div class="flex min-w-0 flex-[2_1_340px] flex-col gap-5">
+                @if (existing is null)
+                {
+                    <section class="rounded-2xl border border-zinc-200 bg-white px-6 py-5">
+                        <h2 class="text-base font-semibold">How did the solve go?</h2>
+                        <label for="mins" class="mb-1.5 mt-3 block text-sm font-medium">Time taken (minutes)</label>
+                        <input id="mins" inputmode="decimal" @bind="minutes" placeholder="e.g. 25" class="@InputClass" />
+                        <div class="mb-1.5 mt-4 text-sm font-medium">Confidence</div>
+                        <div class="grid grid-cols-2 gap-2">
+                            @foreach (var r in Scheduler.Ratings)
+                            {
+                                <button type="button" aria-pressed="@(confidence == r)" @onclick="() => confidence = r"
+                                        class="@(confidence == r ? "border-accent bg-accent text-white" : "border-zinc-300 bg-white hover:border-zinc-500") rounded-xl border-[1.5px] px-3 py-2.5 text-left">
+                                    <div class="text-sm font-semibold">@((int)r) · @r</div>
+                                    <div class="text-xs opacity-80">first review in @(FirstIntervals[r])d</div>
+                                </button>
+                            }
+                        </div>
+                        @if (needConfidence) { <p class="mt-2 text-[13px] text-rose-700">Pick how confident you felt so the first review can be scheduled.</p> }
+                    </section>
+                }
+                <section class="rounded-2xl border border-zinc-200 bg-white px-6 py-5">
+                    <label for="notes" class="mb-1.5 block text-sm font-medium">Notes</label>
+                    <textarea id="notes" rows="10" @bind="draft.Notes" placeholder="What tripped you up? Edge cases, complexity, the bug you'll make again." class="@InputClass h-auto py-2"></textarea>
+                    <p class="mt-2 text-xs text-zinc-600">Notes stay hidden in recall mode until you rate yourself.</p>
+                </section>
+            </div>
+        </div>
+    </form>
+}
+
+@code {
+    [Parameter] public Guid? Id { get; set; }
+    [SupplyParameterFromQuery(Name = "url")] public string? UrlQuery { get; set; }
+    [SupplyParameterFromQuery(Name = "inbox")] public Guid? InboxId { get; set; }
+
+    private const string InputClass = "h-10 w-full rounded-[10px] border border-zinc-300 bg-white px-3 text-sm outline-none focus:border-accent";
+
+    private static readonly string[] HintPlaceholders =
+    {
+        "Name the pattern without the trick, e.g. \"Sliding window with a count map.\"",
+        "The one idea that unlocks it, e.g. \"Track how many characters are fully satisfied.\"",
+        "A rough outline or pseudocode of the solution.",
+    };
+
+    private static readonly IReadOnlyDictionary<Rating, int> FirstIntervals = Scheduler.PreviewIntervals(ScheduleState.New);
+
+    private Problem? existing;
+    private InboxItem? inboxItem;
+    private Problem draft = new();
+    private string[] hints = { "", "", "" };
+    private string lcInput = "";
+    private string? importNote;
+    private bool importing;
+    private string? minutes;
+    private Rating? confidence;
+    private bool needConfidence;
+    private bool saving;
+    private bool confirmDelete;
+    private string? key;
+
+    private Problem? Duplicate => draft.Slug is null ? null : State.Problems.FirstOrDefault(p => p.Slug == draft.Slug && p.Id != existing?.Id);
+
+    protected override async Task OnParametersSetAsync()
+    {
+        var k = $"{Id}|{UrlQuery}|{InboxId}";
+        if (k == key) return;
+        key = k;
+
+        existing = Id is Guid id ? State.Find(id) : null;
+        inboxItem = InboxId is Guid iid ? State.Inbox.FirstOrDefault(i => i.Id == iid) : null;
+        importNote = null;
+        confidence = null;
+        minutes = null;
+
+        if (existing is not null)
+        {
+            draft = existing.Clone();
+            lcInput = existing.Url ?? "";
+        }
+        else if (inboxItem is not null)
+        {
+            var (structures, techniques) = Tags.MapLeetCode(inboxItem.LcTags);
+            draft = new Problem
+            {
+                Number = inboxItem.Number, Title = inboxItem.Title, Slug = inboxItem.Slug, Url = LeetCodeSlug.Url(inboxItem.Slug),
+                Difficulty = inboxItem.Difficulty, Structures = structures, Techniques = techniques, Source = ProblemSource.LeetCode,
+            };
+            lcInput = draft.Url!;
+        }
+        else
+        {
+            draft = new Problem();
+            lcInput = UrlQuery ?? "";
+        }
+        hints = draft.Hints.Concat(new[] { "", "", "" }).Take(3).ToArray();
+
+        if (existing is null && inboxItem is null && !string.IsNullOrWhiteSpace(UrlQuery))
+            await Import();
+    }
+
+    private async Task OnUrlKey(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter") await Import();
+    }
+
+    private async Task Import()
+    {
+        var slug = LeetCodeSlug.Parse(lcInput);
+        if (slug is null)
+        {
+            importNote = "That doesn't look like a LeetCode problem URL.";
+            return;
+        }
+        importing = true;
+        importNote = null;
+        StateHasChanged();
+
+        var meta = await State.LookUpLeetCodeAsync(slug);
+        importing = false;
+        draft.Slug = slug;
+        draft.Url = LeetCodeSlug.Url(slug);
+        draft.Source = ProblemSource.LeetCode;
+        if (meta is not null)
+        {
+            var (structures, techniques) = Tags.MapLeetCode(meta.LcTags);
+            draft.Number = meta.Number;
+            draft.Title = meta.Title;
+            draft.Difficulty = meta.Difficulty;
+            draft.Structures = structures;
+            draft.Techniques = techniques;
+            importNote = "Imported from LeetCode" + (meta.IsPaidOnly ? " (premium problem)" : "") + ". Check the tags below.";
+        }
+        else
+        {
+            if (string.IsNullOrWhiteSpace(draft.Title)) draft.Title = LeetCodeSlug.TitleFromSlug(slug);
+            importNote = "Couldn't reach LeetCode right now, so the title came from the URL. Please fill in the rest.";
+        }
+    }
+
+    private async Task Save()
+    {
+        if (string.IsNullOrWhiteSpace(draft.Title)) return;
+        draft.Title = draft.Title.Trim();
+        draft.Notes = draft.Notes.Trim();
+        draft.Hints = hints.Select(h => h.Trim()).Where(h => h.Length > 0).ToList();
+
+        if (existing is null && confidence is null)
+        {
+            needConfidence = true;
+            return;
+        }
+
+        saving = true;
+        try
+        {
+            if (existing is not null)
+            {
+                await State.UpdateProblemAsync(draft);
+                Toasts.Show("Saved");
+                Nav.NavigateTo("library");
+            }
+            else
+            {
+                int? seconds = double.TryParse(minutes, out var m) && m > 0 ? (int)Math.Round(m * 60) : null;
+                var p = await State.CreateProblemAsync(draft, confidence!.Value, seconds);
+                if (inboxItem is not null) await State.DismissInboxAsync(inboxItem.Id);
+                Toasts.Show($"{p.Title} added — first review {RelativeDue(p.DueOn, Today)}");
+                Nav.NavigateTo("library");
+            }
+        }
+        catch
+        {
+            saving = false; // error toast already shown
+        }
+    }
+
+    private async Task Delete()
+    {
+        if (existing is null) return;
+        try
+        {
+            await State.DeleteProblemAsync(existing.Id);
+            Toasts.Show("Problem deleted");
+            Nav.NavigateTo("library");
+        }
+        catch { /* toast shown */ }
+    }
+
+    private void Cancel() => Nav.NavigateTo(existing is null ? "" : "library");
+}

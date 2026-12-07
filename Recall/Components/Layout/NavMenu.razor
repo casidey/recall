@@ -1,0 +1,90 @@
+@implements IDisposable
+@inject RecallState State
+@inject NavigationManager Nav
+
+<div class="flex items-center gap-2.5 px-2">
+    <span class="grid size-[30px] place-items-center rounded-[9px] bg-accent text-white">
+        <span class="material-symbols-outlined">autorenew</span>
+    </span>
+    <span class="text-base font-bold tracking-tight">Recall</span>
+</div>
+
+<nav aria-label="Main" class="flex flex-col gap-0.5">
+    <div class="px-2.5 pb-1 text-[11px] font-semibold tracking-wider text-zinc-500">PRACTICE</div>
+    <NavLink href="" Match="NavLinkMatch.All" class="@ItemClass" ActiveClass="!bg-accent-soft !font-semibold !text-accent">
+        <span class="material-symbols-outlined">calendar_today</span><span class="flex-1">Due today</span>
+        @if (due > 0) { <span>@due</span> }
+    </NavLink>
+    <NavLink href="recall" class="@ItemClass" ActiveClass="!bg-accent-soft !font-semibold !text-accent">
+        <span class="material-symbols-outlined">lightbulb</span><span class="flex-1">Recall mode</span>
+    </NavLink>
+    <NavLink href="library" class="@ItemClass" ActiveClass="!bg-accent-soft !font-semibold !text-accent">
+        <span class="material-symbols-outlined">menu_book</span><span class="flex-1">Library</span>
+        <span class="text-zinc-500">@State.Problems.Count</span>
+    </NavLink>
+
+    <div class="px-2.5 pb-1 pt-3.5 text-[11px] font-semibold tracking-wider text-zinc-500">INSIGHTS</div>
+    <NavLink href="weak-spots" class="@ItemClass" ActiveClass="!bg-accent-soft !font-semibold !text-accent">
+        <span class="material-symbols-outlined">grid_view</span><span class="flex-1">Weak spots</span>
+    </NavLink>
+
+    <div class="px-2.5 pb-1 pt-3.5 text-[11px] font-semibold tracking-wider text-zinc-500">SOURCES</div>
+    <NavLink href="inbox" class="@ItemClass" ActiveClass="!bg-accent-soft !font-semibold !text-accent">
+        <span class="material-symbols-outlined">inbox</span><span class="flex-1">LeetCode inbox</span>
+        @if (State.Inbox.Count > 0) { <span class="rounded-full bg-accent px-1.5 text-xs font-semibold text-white">@State.Inbox.Count</span> }
+    </NavLink>
+    <NavLink href="settings" class="@ItemClass" ActiveClass="!bg-accent-soft !font-semibold !text-accent">
+        <span class="material-symbols-outlined">settings</span><span class="flex-1">Settings</span>
+    </NavLink>
+</nav>
+
+@if (topTags.Count > 0)
+{
+    <div>
+        <div class="px-2.5 pb-1 text-[11px] font-semibold tracking-wider text-zinc-500">MOST PRACTICED</div>
+        <div class="flex flex-wrap gap-1.5 px-2">
+            @foreach (var t in topTags)
+            {
+                <a href="@($"library?tag={Uri.EscapeDataString(t)}")" class="rounded-full border border-zinc-200 px-2.5 text-xs leading-6 text-zinc-700 hover:border-zinc-300">@t</a>
+            }
+        </div>
+    </div>
+}
+
+<div class="mt-auto rounded-xl border border-zinc-200 p-3 text-[13px]">
+    @if (string.IsNullOrEmpty(State.Profile.LeetCodeUsername))
+    {
+        <div class="font-semibold">LeetCode not linked</div>
+        <a href="settings" class="font-medium text-accent">Link your username</a>
+    }
+    else
+    {
+        <div class="flex items-center gap-2 font-semibold"><span class="size-2 rounded-full bg-green-600"></span>LeetCode linked</div>
+        <div class="text-zinc-600">
+            @@@State.Profile.LeetCodeUsername
+            @if (State.Profile.LastSyncedAt is DateTime synced) { <text> · synced @TimeAgo(synced)</text> }
+        </div>
+        <a href="inbox" class="font-medium text-accent">Sync now</a>
+    }
+</div>
+
+@code {
+    private const string ItemClass = "flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-sm text-zinc-700 hover:bg-zinc-100";
+    private int due;
+    private List<string> topTags = new();
+
+    protected override void OnInitialized() => State.Changed += Refresh;
+
+    protected override void OnParametersSet() => Compute();
+
+    private void Compute()
+    {
+        due = State.Queue().Left;
+        topTags = State.Problems.SelectMany(p => p.Techniques).GroupBy(t => t)
+            .OrderByDescending(g => g.Count()).Take(3).Select(g => g.Key).ToList();
+    }
+
+    private void Refresh() => InvokeAsync(() => { Compute(); StateHasChanged(); });
+
+    public void Dispose() => State.Changed -= Refresh;
+}

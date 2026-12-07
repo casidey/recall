@@ -1,0 +1,14 @@
+<div role="group" aria-label="Heatmap rows" class="flex rounded-lg bg-zinc-100 p-0.5">
+    @foreach (var (axis, label) in Options)
+    {
+        <button type="button" aria-pressed="@(Value == axis)" @onclick="() => ValueChanged.InvokeAsync(axis)"
+                class="@(Value == axis ? "bg-white font-semibold text-zinc-900 shadow-sm" : "text-zinc-600 hover:text-zinc-900") rounded-md px-2.5 py-1 text-xs">@label</button>
+    }
+</div>
+
+@code {
+    [Parameter] public HeatAxis Value { get; set; }
+    [Parameter] public EventCallback<HeatAxis> ValueChanged { get; set; }
+
+    private static readonly (HeatAxis, string)[] Options = { (HeatAxis.Technique, "Technique"), (HeatAxis.Structure, "Structure") };
+}

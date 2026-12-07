@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="en" class="h-full">
+
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <base href="/" />
+    <link rel="icon" type="image/svg+xml" href="favicon.svg" />
+
+    <!-- Tailwind CSS (CDN) with the Recall palette -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+      tailwind.config = {
+        theme: {
+          extend: {
+            fontFamily: {
+              sans: ['Inter', 'ui-sans-serif', 'system-ui', 'sans-serif'],
+              mono: ['"JetBrains Mono"', 'ui-monospace', 'monospace'],
+            },
+            colors: {
+              canvas: '#f6f6f7',
+              accent: { DEFAULT: '#4f46e5', strong: '#3730a3', soft: '#eef2ff', muted: '#c7d2fe' },
+            }
+          }
+        }
+      }
+    </script>
+
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..24,400,0,0" />
+    <link rel="stylesheet" href="app.css" />
+
+    <HeadOutlet @rendermode="Mode" />
+</head>
+
+<body class="min-h-full bg-canvas font-sans text-zinc-900 antialiased">
+    <Routes @rendermode="Mode" />
+
+    <div id="blazor-error-ui">
+        Something went wrong. <a href="" class="underline">Reload</a>
+        <a class="dismiss">✕</a>
+    </div>
+
+    <script src="_framework/blazor.web.js"></script>
+    <script src="js/recall.js"></script>
+</body>
+
+</html>
+
+@code {
+    // Every page is interactive (Blazor Server). Prerendering is off because sign-in is restored from the browser first.
+    private static readonly IComponentRenderMode Mode = new InteractiveServerRenderMode(prerender: false);
+}

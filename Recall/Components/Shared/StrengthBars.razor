@@ -1,0 +1,15 @@
+@* Memory strength 1–4: fragile, building, solid, strong. *@
+<span class="flex items-end gap-[3px]" role="img" aria-label="@($"Memory strength: {Label}")" title="@($"Memory: {Label}")">
+    @for (var k = 1; k <= 4; k++)
+    {
+        <span class="@(k <= Value ? Color : "bg-zinc-200") h-4 w-1 rounded-sm"></span>
+    }
+</span>
+
+@code {
+    [Parameter, EditorRequired] public int Value { get; set; }
+
+    private string Label => Value switch { 1 => "Fragile", 2 => "Building", 3 => "Solid", _ => "Strong" };
+
+    private string Color => Value switch { 1 => "bg-orange-600", 2 => "bg-amber-500", _ => "bg-accent" };
+}

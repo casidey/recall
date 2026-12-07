@@ -1,0 +1,9 @@
+<div class="flex flex-wrap items-center gap-1.5 text-xs text-zinc-600">
+    <span>Weak</span>
+    @foreach (var level in new[] { HeatLevel.Weak, HeatLevel.Shaky, HeatLevel.Okay, HeatLevel.Good, HeatLevel.Strong })
+    {
+        <span class="@HeatClass(level) @(level == HeatLevel.Okay ? "border border-zinc-200" : "") h-2.5 w-4 rounded-sm"></span>
+    }
+    <span>Strong</span>
+    <span class="ml-auto flex items-center gap-1.5"><span class="hatch h-2.5 w-4 rounded-sm"></span>under @WeakSpots.MinReviews reviews</span>
+</div>

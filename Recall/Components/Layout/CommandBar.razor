@@ -1,0 +1,27 @@
+@inject NavigationManager Nav
+@inject IJSRuntime JS
+
+<form class="flex min-w-0 flex-[1_1_320px]" @onsubmit="Submit">
+    <label class="flex h-[42px] w-full items-center gap-2.5 rounded-[10px] border border-zinc-200 bg-white px-3 focus-within:border-accent">
+        <span class="material-symbols-outlined text-zinc-500">search</span>
+        <input id="cmdk" @bind="query" @bind:event="oninput" aria-label="Search problems or paste a LeetCode URL"
+               placeholder="Search problems, tags — or paste a LeetCode URL to import"
+               class="min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-zinc-500" />
+        <kbd class="rounded border border-zinc-200 bg-white px-1.5 font-mono text-[11px] text-zinc-600">⌘K</kbd>
+    </label>
+</form>
+
+@code {
+    private string query = "";
+
+    private async Task Submit()
+    {
+        var q = query.Trim();
+        if (q.Length == 0) return;
+        Nav.NavigateTo(LeetCodeSlug.LooksLikeUrl(q)
+            ? $"log?url={Uri.EscapeDataString(q)}"
+            : $"library?q={Uri.EscapeDataString(q)}");
+        query = "";
+        await JS.InvokeVoidAsync("recall.blur", "cmdk");
+    }
+}

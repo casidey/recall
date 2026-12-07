@@ -1,0 +1,50 @@
+@* Chips with a type-ahead list. Enter or comma adds a tag; Backspace on an empty box removes the last one. *@
+<div>
+    <label for="@InputId" class="mb-1.5 block text-sm font-medium">@Label <span class="font-normal text-zinc-500">· @Hint</span></label>
+    <div class="flex min-h-10 flex-wrap items-center gap-1.5 rounded-[10px] border border-zinc-300 bg-white px-2 py-1.5 focus-within:border-accent">
+        @foreach (var t in Value)
+        {
+            <span class="flex items-center gap-1 rounded-md bg-accent-soft py-0.5 pl-2 pr-1 text-xs text-accent-strong">
+                @t
+                <button type="button" aria-label="@($"Remove {t}")" class="grid place-items-center rounded p-0.5 hover:bg-accent-muted" @onclick="() => Remove(t)">
+                    <span class="material-symbols-outlined text-[13px]">close</span>
+                </button>
+            </span>
+        }
+        <input id="@InputId" list="@ListId" @bind="text" @bind:event="oninput" @bind:after="AfterInput" @onkeydown="OnKeyDown" @onblur="() => Add(text)"
+               placeholder="@(Value.Count == 0 ? "Type and press Enter" : "")" class="min-w-24 flex-1 bg-transparent text-sm outline-none" />
+        <datalist id="@ListId">
+            @foreach (var s in Suggestions.Where(s => !Value.Contains(s))) { <option value="@s"></option> }
+        </datalist>
+    </div>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public string Label { get; set; } = "";
+    [Parameter] public string Hint { get; set; } = "";
+    [Parameter, EditorRequired] public List<string> Value { get; set; } = new();
+    [Parameter] public EventCallback<List<string>> ValueChanged { get; set; }
+    [Parameter] public IReadOnlyList<string> Suggestions { get; set; } = Array.Empty<string>();
+
+    private string text = "";
+    private string InputId => "tags-" + Label.ToLowerInvariant().Replace(' ', '-');
+    private string ListId => InputId + "-list";
+
+    private Task AfterInput() => Suggestions.Contains(text) ? Add(text) : Task.CompletedTask; // picked from the list
+
+    private async Task OnKeyDown(KeyboardEventArgs e)
+    {
+        if (e.Key is "Enter" or ",") await Add(text);
+        else if (e.Key == "Backspace" && text.Length == 0 && Value.Count > 0) await Remove(Value[^1]);
+    }
+
+    private async Task Add(string raw)
+    {
+        var tag = Tags.Normalize(raw, Suggestions);
+        text = "";
+        if (tag.Length == 0 || Value.Contains(tag)) return;
+        await ValueChanged.InvokeAsync(Value.Append(tag).ToList());
+    }
+
+    private Task Remove(string tag) => ValueChanged.InvokeAsync(Value.Where(t => t != tag).ToList());
+}

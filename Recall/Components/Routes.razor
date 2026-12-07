@@ -1,0 +1,14 @@
+<Router AppAssembly="typeof(Program).Assembly">
+    <Found Context="routeData">
+        <RouteView RouteData="routeData" DefaultLayout="typeof(Layout.MainLayout)" />
+        <FocusOnNavigate RouteData="routeData" Selector="h1" />
+    </Found>
+    <NotFound>
+        <LayoutView Layout="typeof(Layout.MainLayout)">
+            <div class="rounded-2xl border border-zinc-200 bg-white px-6 py-10 text-center">
+                <h1 class="text-lg font-semibold">Page not found</h1>
+                <a href="" class="text-sm text-accent">Back to the dashboard</a>
+            </div>
+        </LayoutView>
+    </NotFound>
+</Router>

@@ -1,0 +1,63 @@
+@page "/inbox"
+@inherits RecallPage
+
+<PageTitle>Recall — LeetCode inbox</PageTitle>
+
+<PageHeader Title="LeetCode inbox">
+    <Subtitle>
+        @if (string.IsNullOrEmpty(State.Profile.LeetCodeUsername))
+        {
+            <a href="settings" class="text-accent">Link your LeetCode username</a> <span>to import your accepted solves.</span>
+        }
+        else
+        {
+            <span>Accepted submissions from @@@State.Profile.LeetCodeUsername@(State.Profile.LastSyncedAt is DateTime t ? $" · last synced {TimeAgo(t)}" : ""). Rate each one to schedule it.</span>
+        }
+    </Subtitle>
+    <Actions>
+        <button type="button" disabled="@(syncing || string.IsNullOrEmpty(State.Profile.LeetCodeUsername))" @onclick="Sync"
+                class="inline-flex h-10 items-center gap-2 rounded-[10px] border border-zinc-300 bg-white px-4 text-sm font-medium hover:bg-zinc-50 disabled:opacity-50">
+            <span class="material-symbols-outlined @(syncing ? "animate-spin" : "")">sync</span> @(syncing ? "Syncing…" : "Sync now")
+        </button>
+    </Actions>
+</PageHeader>
+
+<p class="text-[13px] text-zinc-600">
+    LeetCode only shares your latest @LeetCodeClient.RecentLimit accepted submissions, so sync after a big session.
+</p>
+
+<section class="overflow-hidden rounded-2xl border border-zinc-200 bg-white">
+    @if (State.Inbox.Count == 0)
+    {
+        <div class="px-6 py-10 text-center">
+            <div class="font-semibold">All caught up</div>
+            <div class="mt-1 text-sm text-zinc-600">New accepted submissions show up here after the next sync.</div>
+        </div>
+    }
+    @foreach (var item in State.Inbox)
+    {
+        <InboxRow @key="item.Id" Item="item" />
+    }
+</section>
+
+@code {
+    private bool syncing;
+
+    private async Task Sync()
+    {
+        syncing = true;
+        try
+        {
+            var added = await State.SyncLeetCodeAsync();
+            Toasts.Show(added > 0 ? $"{Plural(added, "new solve")} imported" : "No new accepted submissions");
+        }
+        catch (Exception ex)
+        {
+            Toasts.Error(ex.Message);
+        }
+        finally
+        {
+            syncing = false;
+        }
+    }
+}

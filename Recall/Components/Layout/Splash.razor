@@ -1,0 +1,10 @@
+<div class="grid min-h-screen place-items-center text-sm text-zinc-600">
+    <div class="flex flex-col items-center gap-3">
+        <span class="grid size-10 place-items-center rounded-xl bg-accent text-white"><span class="material-symbols-outlined">autorenew</span></span>
+        @Text
+    </div>
+</div>
+
+@code {
+    [Parameter] public string Text { get; set; } = "Loading…";
+}

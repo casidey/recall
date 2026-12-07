@@ -1,0 +1,15 @@
+@implements IDisposable
+@inject ToastService Service
+
+<div aria-live="polite" class="pointer-events-none fixed bottom-4 right-4 z-50 flex flex-col gap-2">
+    @foreach (var t in Service.Items.ToList())
+    {
+        <div class="@(t.IsError ? "bg-rose-700" : "bg-zinc-900") pointer-events-auto max-w-sm rounded-xl px-4 py-3 text-sm text-white shadow-lg">@t.Text</div>
+    }
+</div>
+
+@code {
+    protected override void OnInitialized() => Service.Changed += Refresh;
+    private void Refresh() => InvokeAsync(StateHasChanged);
+    public void Dispose() => Service.Changed -= Refresh;
+}

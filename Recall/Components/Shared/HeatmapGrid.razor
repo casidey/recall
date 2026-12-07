@@ -1,0 +1,39 @@
+@* Retention by tag × difficulty. Cells are buttons when OnSelect is set. *@
+<div role="table" aria-label="Retention by tag and difficulty" class="flex flex-col gap-1">
+    <div role="row" class="@Grid grid gap-1 text-xs text-zinc-600">
+        <span role="columnheader"></span>
+        @foreach (var d in WeakSpots.Difficulties) { <span role="columnheader" class="text-center">@d</span> }
+    </div>
+    @foreach (var row in Rows)
+    {
+        <div role="row" class="@Grid grid items-center gap-1">
+            <span role="rowheader" class="truncate text-[13px] text-zinc-700" title="@row.Tag">@row.Tag</span>
+            @foreach (var c in row.Cells)
+            {
+                var empty = c.ProblemIds.Count == 0;
+                var label = empty ? $"{c.Tag}, {c.Difficulty}: no problems"
+                    : c.Retention is null ? $"{c.Tag}, {c.Difficulty}: not enough reviews ({c.Reviews})"
+                    : $"{c.Tag}, {c.Difficulty}: {Percent(c.Retention)} retention over {c.Reviews} reviews";
+                var cls = $"rounded-md py-1.5 text-center text-xs font-semibold {(empty ? "bg-zinc-50 text-zinc-400" : HeatClass(WeakSpots.Level(c.Retention)))} {(Selected == c.Key ? "ring-2 ring-zinc-900 ring-offset-2" : "")}";
+                var text = empty ? "" : c.Retention is null ? "—" : Percent(c.Retention);
+                if (OnSelect.HasDelegate && !empty)
+                {
+                    <button role="cell" type="button" aria-label="@label" title="@label" class="@cls hover:brightness-95" @onclick="() => OnSelect.InvokeAsync(c)">@text</button>
+                }
+                else
+                {
+                    <span role="cell" aria-label="@label" title="@label" class="@cls">@text</span>
+                }
+            }
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public IReadOnlyList<HeatRow> Rows { get; set; } = Array.Empty<HeatRow>();
+    [Parameter] public string? Selected { get; set; }
+    [Parameter] public EventCallback<HeatCell> OnSelect { get; set; }
+    [Parameter] public bool Compact { get; set; }
+
+    private string Grid => Compact ? "grid-cols-[minmax(110px,1.4fr)_repeat(3,minmax(0,1fr))]" : "grid-cols-[minmax(150px,1.3fr)_repeat(3,minmax(0,1fr))]";
+}

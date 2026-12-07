@@ -1,0 +1,28 @@
+@inject RecallState State
+
+<div class="flex flex-wrap items-center gap-3.5 border-t border-zinc-100 px-5 py-3.5">
+    <StrengthBars Value="ReviewQueue.Strength(Problem)" />
+    <div class="min-w-0 flex-[1_1_260px]">
+        <div class="flex flex-wrap items-center gap-2">
+            <a href="@($"problems/{Problem.Id}")" class="font-semibold hover:underline">@Problem.Title</a>
+            <DifficultyBadge Difficulty="Problem.Difficulty" />
+        </div>
+        <div class="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-zinc-600">
+            @if (Problem.Number is int n) { <span>#@n</span> }
+            @foreach (var t in Problem.Structures.Concat(Problem.Techniques)) { <TagChip Text="@t" /> }
+            @if (Problem.LastRating is int r)
+            {
+                <span>· @RatingLabel(r)@(Problem.LastHintsUsed is > 0 ? $" · {Plural(Problem.LastHintsUsed.Value, "hint")}" : "")</span>
+            }
+        </div>
+    </div>
+    <div class="min-w-[84px] text-right text-xs text-zinc-600">
+        <div>@(Problem.DueOn < State.Today ? RelativeDue(Problem.DueOn, State.Today) : $"interval {Problem.IntervalDays}d")</div>
+        <div>~@Duration(ReviewQueue.EstimateSeconds(Problem, State.Reviews))</div>
+    </div>
+    <a href="@($"recall/{Problem.Id}")" class="inline-flex h-8 items-center rounded-lg border border-zinc-300 bg-white px-3 text-[13px] font-medium hover:bg-zinc-50">Recall</a>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public Problem Problem { get; set; } = default!;
+}

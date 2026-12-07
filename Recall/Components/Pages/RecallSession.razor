@@ -1,0 +1,98 @@
+@page "/recall"
+@page "/recall/{Id:guid}"
+@inherits RecallPage
+
+<PageTitle>Recall — Recall mode</PageTitle>
+
+@if (ids.Count == 0)
+{
+    <section class="mx-auto mt-6 w-full max-w-xl rounded-2xl border border-zinc-200 bg-white px-6 py-10 text-center">
+        <h1 class="text-xl font-bold">Nothing to review right now</h1>
+        <p class="mt-1 text-sm text-zinc-600">Pick any problem from your library to practise it anyway.</p>
+        <div class="mt-5 flex justify-center gap-2">
+            <a href="library" class="inline-flex h-10 items-center rounded-[10px] bg-accent px-4 text-sm font-semibold text-white">Open library</a>
+            <a href="" class="inline-flex h-10 items-center rounded-[10px] border border-zinc-300 bg-white px-4 text-sm font-medium">Dashboard</a>
+        </div>
+    </section>
+}
+else if (index >= ids.Count || current is null)
+{
+    <section class="mx-auto mt-6 w-full max-w-xl rounded-2xl border border-zinc-200 bg-white px-6 py-10 text-center">
+        <h1 class="text-xl font-bold">Session complete</h1>
+        <p class="mt-1 text-sm text-zinc-600">You reviewed @Plural(results.Count, "problem").</p>
+        <div class="mt-5 grid grid-cols-4 gap-2">
+            @foreach (var r in Scheduler.Ratings)
+            {
+                <div class="rounded-xl border border-zinc-200 py-3">
+                    <div class="text-xl font-bold">@results.Values.Count(x => x == r)</div>
+                    <div class="text-xs text-zinc-600">@r</div>
+                </div>
+            }
+        </div>
+        <div class="mt-6 flex justify-center gap-2">
+            <a href="" class="inline-flex h-10 items-center rounded-[10px] bg-accent px-4 text-sm font-semibold text-white">Back to dashboard</a>
+            <a href="weak-spots" class="inline-flex h-10 items-center rounded-[10px] border border-zinc-300 bg-white px-4 text-sm font-medium">See weak spots</a>
+        </div>
+    </section>
+}
+else
+{
+    <div class="flex flex-col gap-5">
+        <div class="flex flex-wrap items-center justify-between gap-3.5 rounded-2xl border border-zinc-200 bg-white px-5 py-3">
+            <a href="" class="flex items-center gap-1.5 font-medium text-zinc-700 hover:text-zinc-900">
+                <span class="material-symbols-outlined">chevron_left</span> Dashboard
+            </a>
+            <div class="flex flex-wrap items-center gap-3">
+                <span class="text-[13px] text-zinc-600">Review @(index + 1) of @ids.Count</span>
+                <div class="flex gap-1" aria-hidden="true">
+                    @for (var i = 0; i < ids.Count; i++)
+                    {
+                        <span class="@(i < index ? "bg-accent" : i == index ? "bg-accent-muted" : "bg-zinc-200") h-1.5 w-[22px] rounded-full"></span>
+                    }
+                </div>
+            </div>
+            <button type="button" class="inline-flex h-8 items-center rounded-lg border border-zinc-300 bg-white px-3 text-[13px] font-medium hover:bg-zinc-50" @onclick="End">End session</button>
+        </div>
+        <RecallCard @key="current.Id" Problem="current" IsLast="@(index == ids.Count - 1)"
+                    OnRated="r => results[current.Id] = r" OnUndo="() => results.Remove(current.Id)" OnNext="Next" />
+    </div>
+}
+
+@code {
+    [Parameter] public Guid? Id { get; set; }
+    [SupplyParameterFromQuery(Name = "ids")] public string? IdList { get; set; }
+    [SupplyParameterFromQuery(Name = "mode")] public string? Mode { get; set; }
+
+    private List<Guid> ids = new();
+    private int index;
+    private readonly Dictionary<Guid, Rating> results = new();
+    private string? key; // the session's inputs; a new one restarts the session
+
+    private Problem? current => index < ids.Count ? State.Find(ids[index]) : null;
+
+    protected override void OnParametersSet()
+    {
+        var k = $"{Id}|{IdList}|{Mode}";
+        if (k == key) return;
+        key = k;
+        index = 0;
+        results.Clear();
+
+        if (Id is Guid one)
+            ids = State.Find(one) is null ? new() : new() { one };
+        else if (!string.IsNullOrEmpty(IdList))
+            ids = IdList.Split(',').Select(s => Guid.TryParse(s, out var g) ? g : Guid.Empty).Where(g => State.Find(g) is not null).ToList();
+        else if (Mode == "quick")
+            ids = ReviewQueue.QuickSession(State.Problems, State.Reviews, Today, 30 * 60).Select(p => p.Id).ToList();
+        else
+            ids = State.Queue().All.Select(p => p.Id).ToList();
+    }
+
+    private void Next() => index++;
+
+    private void End()
+    {
+        if (results.Count > 0) index = ids.Count;
+        else Nav.NavigateTo("");
+    }
+}

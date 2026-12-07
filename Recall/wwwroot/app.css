@@ -1,0 +1,18 @@
+/* Most styling is Tailwind classes in the components. This file holds the few things Tailwind can't express. */
+
+html, body { min-height: 100%; }
+
+h1:focus { outline: none; }
+
+:focus-visible { outline: 2px solid #4f46e5; outline-offset: 2px; }
+
+/* Heatmap cells with too few reviews to score. */
+.hatch { background: repeating-linear-gradient(45deg, #f4f4f5 0 3px, #e4e4e7 3px 6px); }
+
+.material-symbols-outlined { font-size: 18px; line-height: 1; vertical-align: middle; }
+
+#blazor-error-ui {
+    background: #fff7ed; color: #7c2d12; bottom: 0; left: 0; right: 0; display: none;
+    padding: 0.75rem 1.25rem; position: fixed; z-index: 1000; box-shadow: 0 -1px 2px rgba(0,0,0,.1); font-size: 14px;
+}
+#blazor-error-ui .dismiss { cursor: pointer; position: absolute; right: 1rem; top: 0.6rem; }

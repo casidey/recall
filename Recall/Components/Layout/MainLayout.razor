@@ -1,0 +1,117 @@
+@inherits LayoutComponentBase
+@implements IDisposable
+@inject AuthSession Auth
+@inject RecallState State
+@inject UserClock Clock
+@inject NavigationManager Nav
+
+@if (!Auth.IsReady)
+{
+    <Splash Text="Loading…" />
+}
+else if (!Auth.IsSignedIn)
+{
+    <Recall.Components.Account.SignIn />
+}
+else if (State.LoadError is not null)
+{
+    <div class="grid min-h-screen place-items-center px-6 text-center">
+        <div>
+            <h1 class="text-lg font-semibold">Couldn't load your library</h1>
+            <p class="mt-1 text-sm text-zinc-600">@State.LoadError</p>
+            <p class="mt-1 text-sm text-zinc-600">Check the Supabase settings and that <code>database/schema.sql</code> has been run.</p>
+            <button type="button" class="mt-4 h-10 rounded-[10px] bg-accent px-4 text-sm font-medium text-white" @onclick="State.LoadAsync">Try again</button>
+        </div>
+    </div>
+}
+else if (!State.IsLoaded)
+{
+    <Splash Text="Loading your library…" />
+}
+else
+{
+    <div class="flex min-h-screen">
+        <aside class="hidden w-60 shrink-0 flex-col gap-5 border-r border-zinc-200 bg-white px-3 py-4 lg:flex">
+            <NavMenu />
+        </aside>
+
+        @if (menuOpen)
+        {
+            <div class="fixed inset-0 z-40 lg:hidden" role="dialog" aria-modal="true" aria-label="Menu">
+                <button type="button" class="absolute inset-0 bg-zinc-900/30" aria-label="Close menu" @onclick="() => menuOpen = false"></button>
+                <aside class="relative flex h-full w-72 max-w-[85%] flex-col gap-5 overflow-y-auto bg-white px-3 py-4 shadow-xl" @onclick="() => menuOpen = false">
+                    <NavMenu />
+                </aside>
+            </div>
+        }
+
+        <div class="flex min-w-0 flex-1 flex-col">
+            <main class="flex min-w-0 flex-1 flex-col gap-5 px-4 pb-10 pt-5 sm:px-7">
+                <div class="flex flex-wrap items-center gap-3">
+                    <button type="button" class="grid size-[42px] place-items-center rounded-[10px] border border-zinc-200 bg-white lg:hidden" aria-label="Open menu" @onclick="() => menuOpen = true">
+                        <span class="material-symbols-outlined">menu</span>
+                    </button>
+                    <CommandBar />
+                    <a href="log" class="inline-flex h-[42px] items-center gap-2 rounded-[10px] border border-zinc-300 bg-white px-4 text-sm font-medium hover:bg-zinc-50">
+                        <span class="material-symbols-outlined">add</span> Log problem
+                    </a>
+                    <AccountMenu />
+                </div>
+                @Body
+            </main>
+        </div>
+    </div>
+    <Toasts />
+}
+
+@code {
+    private bool menuOpen;
+
+    protected override void OnInitialized()
+    {
+        Auth.Changed += OnAuthChanged;
+        State.Changed += OnStateChanged;
+        Nav.LocationChanged += OnLocationChanged;
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+        await Clock.InitializeAsync();
+        await Auth.InitializeAsync(); // raises Changed, which loads the library when signed in
+    }
+
+    private bool loading;
+
+    private void OnAuthChanged() => InvokeAsync(async () =>
+    {
+        if (Auth.IsSignedIn && !State.IsLoaded && !loading)
+        {
+            loading = true;
+            StateHasChanged();
+            await State.LoadAsync();
+            loading = false;
+        }
+        else if (!Auth.IsSignedIn)
+        {
+            State.Reset();
+        }
+        StateHasChanged();
+    });
+
+    private void OnStateChanged() => InvokeAsync(StateHasChanged);
+
+    private void OnLocationChanged(object? sender, LocationChangedEventArgs e)
+    {
+        if (!menuOpen) return;
+        menuOpen = false;
+        InvokeAsync(StateHasChanged);
+    }
+
+    public void Dispose()
+    {
+        Auth.Changed -= OnAuthChanged;
+        State.Changed -= OnStateChanged;
+        Nav.LocationChanged -= OnLocationChanged;
+    }
+}
